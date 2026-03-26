@@ -26,7 +26,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	maxConc := 4
+	maxConc := 6
 	if s := os.Getenv("MAX_CONCURRENCY"); s != "" {
 		var n int
 		if _, err := fmt.Sscanf(s, "%d", &n); err == nil && n > 0 {
@@ -69,44 +69,20 @@ func (b *browserRunner) context() (context.Context, error) {
 			stopBrowser context.CancelFunc
 		)
 
-		if u := strings.TrimSpace(os.Getenv("CHROME_DEVTOOLS_URL")); u != "" {
-			// Remote headless Chrome (e.g. Docker chromedp/headless-shell, browserless, etc.).
-			// chromedp resolves ws:// from http://host:port/ via /json/version when needed.
-			log.Printf("connecting to remote Chromium at %s", u)
-			allocCtx, stopAlloc = chromedp.NewRemoteAllocator(context.Background(), u)
-			browserCtx, stopBrowser = chromedp.NewContext(allocCtx)
-			b.browserCtx = browserCtx
-			if err := chromedp.Run(browserCtx, chromedp.Navigate("about:blank")); err != nil {
-				b.initErr = err
-				stopBrowser()
-				stopAlloc()
-				return
-			}
-			log.Printf("remote Chromium ready (note: file:// HTML conversion needs shared filesystem or HTTP-served assets)")
-			return
-		}
+		u := strings.TrimSpace(os.Getenv("CHROME_DEVTOOLS_URL"))
+		log.Printf("connecting to remote Chromium at %s", u)
 
-		opts := append(chromedp.DefaultExecAllocatorOptions[:],
-			chromedp.NoFirstRun,
-			chromedp.NoDefaultBrowserCheck,
-			chromedp.DisableGPU,
-			chromedp.Flag("allow-file-access-from-files", true),
-		)
-		if p := os.Getenv("CHROME_BIN"); p != "" {
-			opts = append(opts, chromedp.ExecPath(p))
-		}
-
-		allocCtx, stopAlloc = chromedp.NewExecAllocator(context.Background(), opts...)
+		allocCtx, stopAlloc = chromedp.NewRemoteAllocator(context.Background(), u)
 		browserCtx, stopBrowser = chromedp.NewContext(allocCtx)
 		b.browserCtx = browserCtx
-		log.Printf("starting local Chromium...")
 		if err := chromedp.Run(browserCtx, chromedp.Navigate("about:blank")); err != nil {
 			b.initErr = err
 			stopBrowser()
 			stopAlloc()
 			return
 		}
-		log.Printf("local Chromium ready")
+
+		log.Printf("remote Chromium ready (note: file:// HTML conversion needs shared filesystem or HTTP-served assets)")
 	})
 	if b.initErr != nil {
 		return nil, b.initErr
